@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wer ist das? - Promi-Bilderrätsel</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Outfit für Game-Show-Optik -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Outfit', 'sans-serif'],
+                    },
+                    colors: {
+                        show: {
+                            bg: '#090d16',
+                            card: '#111827',
+                            gold: '#fbbf24',
+                            cyan: '#22d3ee',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background: radial-gradient(circle at top center, #1e1b4b 0%, #090d16 65%);
+            min-height: 100vh;
+            color: #f8fafc;
+        }
+
+        /* Kachel-Animationen */
+        .tile {
+            transition: transform 0.55s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.45s ease-out;
+            transform-style: preserve-3d;
+            backface-visibility: hidden;
+        }
+
+        .tile.revealed {
+            transform: rotateY(90deg) scale(0.85);
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* Pulsierender Glow für den Stopp-Button */
+        @keyframes pulse-gold {
+            0%, 100% {
+                box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.45);
+            }
+            50% {
+                box-shadow: 0 0 24px 6px rgba(251, 191, 36, 0.25);
+            }
+        }
+
+        .btn-stop-glow {
+            animation: pulse-gold 2s infinite;
+        }
+
+        /* Smooth Fade-In für Optionen & Feedback */
+        @keyframes fadeInSlide {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .animate-fade-in {
+            animation: fadeInSlide 0.35s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200 flex flex-col items-center justify-between p-3 sm:p-6">
+
+    <!-- Hauptcontainer -->
+    <div class="w-full max-w-2xl mx-auto flex flex-col gap-4 sm:gap-5 my-auto">
+
+        <!-- Header / Titel -->
+        <header class="text-center space-y-1 relative">
+            <h1 class="font-display text-2xl sm:text-4xl font-extrabold tracking-tight bg-gradient-to-r from-amber-300 via-yellow-200 to-cyan-300 bg-clip-text text-transparent drop-shadow-sm">
+                Wer oder was ist das?
+            </h1>
+            <p id="header-subtitle" class="text-slate-400 text-xs sm:text-sm">Bitte auf die Kacheln klicken</p>
+        </header>
+
+        <!-- Statusleiste (Runde, Punkte, Aufgedeckt) -->
+        <div id="status-bar" class="grid grid-cols-3 gap-2 sm:gap-4 bg-slate-900/80 backdrop-blur-md border border-slate-800 rounded-2xl p-3 sm:p-4 shadow-xl">
+            <div class="flex flex-col items-center justify-center p-1.5 rounded-xl bg-slate-950/60 border border-slate-800/80">
+                <span class="text-[11px] sm:text-xs text-slate-400 uppercase tracking-wider font-medium">Runde</span>
+                <span id="round-display" class="font-display text-lg sm:text-2xl font-bold text-white">1 <span class="text-slate-500 text-sm sm:text-base">/ 5</span></span>
+            </div>
+            <div class="flex flex-col items-center justify-center p-1.5 rounded-xl bg-slate-950/60 border border-slate-800/80">
+                <span class="text-[11px] sm:text-xs text-slate-400 uppercase tracking-wider font-medium">Punkte</span>
+                <span id="score-display" class="font-display text-lg sm:text-2xl font-bold text-amber-400 transition-colors duration-300">0</span>
+            </div>
+            <div class="flex flex-col items-center justify-center p-1.5 rounded-xl bg-slate-950/60 border border-slate-800/80">
+                <span class="text-[11px] sm:text-xs text-slate-400 uppercase tracking-wider font-medium">Aufgedeckt</span>
+                <span id="tiles-display" class="font-display text-lg sm:text-2xl font-bold text-cyan-400">0 <span class="text-slate-500 text-sm sm:text-base">/ 16</span></span>
+            </div>
+        </div>
+
+        <!-- Spielfeld-Karte -->
+        <main id="game-card" class="bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col gap-4">
+
+            <!-- Countdown-Balken bis zur nächsten Aufdeckung -->
+            <div id="timer-container" class="space-y-1.5">
+                <div class="flex justify-between items-center text-xs text-slate-400">
+                    <span id="timer-label" class="font-medium flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        Nächste Kachel in <span id="countdown-seconds" class="text-cyan-300 font-bold">3.0s</span>
+                    </span>
+                    <span id="potential-points" class="text-amber-300/90 font-semibold">Möglicher Gewinn: +900 Pkt.</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                    <div id="countdown-bar" class="h-full bg-gradient-to-r from-cyan-400 to-amber-400 rounded-full transition-all duration-75 ease-linear" style="width: 100%;"></div>
+                </div>
+            </div>
+
+            <!-- Bild-Container mit 4x4 Kachel-Raster -->
+            <div class="relative w-full max-w-[420px] aspect-square mx-auto rounded-2xl overflow-hidden border-2 border-slate-700/80 shadow-inner bg-slate-950">
+                <!-- Das Promi-Foto -->
+                <img id="celebrity-image" src="" alt="Prominente Persönlichkeit" class="w-full h-full object-cover object-center select-none" draggable="false">
+                
+                <!-- 4x4 Verdeckungs-Raster -->
+                <div id="tile-grid" class="absolute inset-0 grid grid-cols-4 grid-rows-4 gap-0.5 bg-slate-950/20">
+                    <!-- 16 Kacheln werden per JS generiert -->
+                </div>
+            </div>
+
+            <!-- Aktionsbereich: Stopp-Button ODER Multiple Choice ODER Feedback -->
+            <div id="controls-area" class="min-h-[120px] flex flex-col justify-center">
+                
+                <!-- Zustand 1: Aufdeckung läuft -> Stopp-Button -->
+                <div id="stop-section" class="flex flex-col items-center gap-2">
+                    <button id="stop-btn" class="w-full sm:w-auto px-8 py-4 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 active:scale-[0.98] text-slate-950 font-display font-extrabold text-lg sm:text-xl tracking-wide shadow-lg btn-stop-glow transition-all cursor-pointer flex items-center justify-center gap-2.5">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"></path>
+                        </svg>
+                        Ich weiß es! (Stopp)
+                    </button>
+                    <p class="text-xs text-slate-400 text-center">Je früher du stoppst, desto mehr Bonuspunkte gibt es!</p>
+                </div>
+
+                <!-- Zustand 2: 4 Multiple-Choice-Optionen -->
+                <div id="options-section" class="hidden animate-fade-in space-y-3">
+                    <p class="text-center text-sm font-semibold text-cyan-300">Wer oder was verbirgt sich hinter den Kacheln?</p>
+                    <div id="options-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <!-- 4 Antwort-Buttons werden per JS generiert -->
+                    </div>
+                </div>
+
+                <!-- Zustand 3: Runden-Feedback & Weiter-Button -->
+                <div id="feedback-section" class="hidden animate-fade-in space-y-3 text-center">
+                    <div id="feedback-banner" class="p-3.5 rounded-2xl border font-medium text-sm sm:text-base">
+                        <!-- Feedback-Text per JS -->
+                    </div>
+                    <button id="next-btn" class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 active:scale-[0.99] text-white font-display font-bold text-lg shadow-lg transition-all cursor-pointer">
+                        Nächstes Bild →
+                    </button>
+                </div>
+
+            </div>
+        </main>
+
+        <!-- Abschlussbildschirm (nach Runde 5) -->
+        <section id="result-screen" class="hidden animate-fade-in bg-slate-900/90 backdrop-blur-md border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl text-center space-y-6">
+            <div class="space-y-2">
+                <div id="rank-badge" class="inline-block px-4 py-1.5 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-300 font-display font-bold text-sm uppercase tracking-wider">
+                    Bewertung
+                </div>
+                <h2 id="rank-title" class="font-display text-3xl sm:text-4xl font-extrabold text-white">
+                    Adlerauge!
+                </h2>
+                <p id="rank-desc" class="text-slate-400 text-sm sm:text-base max-w-md mx-auto">
+                    Du hast ein beeindruckendes Gespür für berühmte Persönlichkeiten bewiesen.
+                </p>
+            </div>
+
+            <div class="py-5 px-6 rounded-2xl bg-slate-950/80 border border-slate-800 inline-block min-w-[220px]">
+                <span class="block text-xs text-slate-400 uppercase tracking-wider mb-1">Gesamtpunktzahl</span>
+                <span id="final-score" class="font-display text-4xl sm:text-5xl font-extrabold bg-gradient-to-r from-amber-300 to-cyan-300 bg-clip-text text-transparent">
+                    0
+                </span>
+                <span class="block text-xs text-slate-500 mt-1" id="correct-count-text">0 von 5 richtig</span>
+            </div>
+
+            <!-- Runden-Übersicht -->
+            <div id="round-summary" class="text-left space-y-2 max-h-56 overflow-y-auto pr-1">
+                <!-- Zusammenfassung per JS -->
+            </div>
+
+            <button id="restart-btn" class="w-full py-4 px-8 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 active:scale-[0.98] text-slate-950 font-display font-extrabold text-lg shadow-lg transition-all cursor-pointer">
+                🔄 Nochmal spielen
+            </button>
+        </section>
+
+    </div>
+
+    <!-- Modal: Eigene Bilder hinterlegen -->
+    <div id="custom-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+        <div class="w-full max-w-xl bg-slate-900 border border-slate-700 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-5 my-auto max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div>
+                    <h2 class="font-display text-xl sm:text-2xl font-bold text-white">Eigene Bilder hinterlegen</h2>
+                    <p class="text-xs text-slate-400">Lade eigene Fotos hoch und erstelle dein individuelles Quiz.</p>
+                </div>
+                <button id="close-custom-modal-btn" class="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors cursor-pointer" aria-label="Schließen">
+                    ✕
+                </button>
+            </div>
+
+            <!-- Upload-Formular -->
+            <div class="space-y-3 bg-slate-950/60 border border-slate-800 rounded-2xl p-4">
+                <!-- Drag & Drop Zone mit nativem File-Input darüber -->
+                <div id="drop-zone" class="relative border-2 border-dashed border-slate-700 hover:border-cyan-400/70 rounded-2xl p-5 text-center transition-colors bg-slate-900/50">
+                    <input type="file" id="custom-file-input" accept="image/*" multiple class="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10" aria-label="Bilder auswählen">
+                    <div class="space-y-1 pointer-events-none">
+                        <p class="text-sm font-medium text-cyan-300">📁 Bilder hierher ziehen oder klicken zum Auswählen</p>
+                        <p class="text-xs text-slate-500">Mehrfachauswahl möglich (z. B. alle 5 Fotos auf einmal) • Automatische Komprimierung</p>
+                    </div>
+                </div>
+
+                <!-- Vorschau-Liste für neu ausgewählte Bilder -->
+                <div id="pending-uploads-list" class="hidden space-y-2.5 max-h-60 overflow-y-auto pr-1">
+                    <!-- Karten für jedes ausgewählte Bild werden per JS generiert -->
+                </div>
+
+                <!-- Inline-Fehlermeldung -->
+                <p id="custom-error-msg" class="hidden text-xs text-rose-400 font-medium"></p>
+
+                <button id="add-custom-btn" class="hidden w-full py-2.5 px-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-display font-bold text-sm transition-colors cursor-pointer">
+                    + Ausgewählte Bilder speichern
+                </button>
+            </div>
+
+            <!-- Liste der gespeicherten eigenen Bilder -->
+            <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-semibold text-slate-300">Hinterlegte Bilder (<span id="custom-list-count">0</span>)</h3>
+                </div>
+                <div id="custom-images-list" class="space-y-2 max-h-44 overflow-y-auto pr-1">
+                    <!-- Einträge per JS -->
+                </div>
+            </div>
+
+            <!-- Spielmodus-Auswahl & Start -->
+            <div class="border-t border-slate-800 pt-4 space-y-3">
+                <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                    <input type="checkbox" id="fill-with-defaults-cb" checked class="rounded border-slate-600 bg-slate-800 text-cyan-400 focus:ring-0">
+                    <span>Bei weniger als 5 eigenen Bildern mit Standard-Promis auf 5 Runden auffüllen</span>
+                </label>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button id="play-custom-btn" disabled class="py-3 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-display font-bold text-sm transition-all cursor-pointer">
+                        🎮 Mit eigenen Bildern spielen
+                    </button>
+                    <button id="play-default-btn" class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-display font-bold text-sm transition-all cursor-pointer">
+                        ⭐ Mit Standard-Promis spielen
+                    </button>
+                </div>
+
+                <!-- Teilen-Bereich -->
+                <div class="pt-2 border-t border-slate-800/80 space-y-2">
+                    <button id="share-quiz-btn" disabled class="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-display font-bold text-sm transition-all cursor-pointer flex items-center justify-center gap-2">
+                        🔗 Teilbaren Quiz-Link erstellen & kopieren
+                    </button>
+                    <div id="share-result-box" class="hidden flex items-center gap-2 bg-slate-950 border border-emerald-500/40 rounded-xl p-2">
+                        <input type="text" id="share-link-input" readonly class="flex-1 bg-transparent text-xs text-emerald-300 focus:outline-none px-1" />
+                        <span id="share-copied-badge" class="text-[11px] font-semibold text-emerald-400 px-2">Kopiert! ✓</span>
+                    </div>
+                    <p id="share-code-hint" class="hidden text-[11px] text-slate-400 text-center">
+                        Quiz-Code: <strong id="share-code-text" class="text-cyan-300 select-all"></strong>
+                    </p>
+                </div>
+
+                <!-- Quiz-Code direkt laden -->
+                <div class="pt-2 border-t border-slate-800/80 flex items-center gap-2">
+                    <input type="text" id="load-code-input" placeholder="Quiz-Code einfügen..." class="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 focus:border-cyan-400 focus:outline-none text-xs text-white placeholder-slate-500" />
+                    <button id="load-code-btn" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-cyan-300 font-display font-bold text-xs transition-all cursor-pointer shrink-0">
+                        📥 Code laden
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, addDoc, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+
+        /**
+         * Initialisiert die Online-Datenbank und meldet den Nutzer anonym oder per Token an
+         */
+        async function initOnlineStorage() {
+            if (!firebaseConfig) return null;
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+                return currentUser;
+            } catch (err) {
+                console.warn('Online-Speicher konnte nicht initialisiert werden:', err);
+                return null;
+            }
+        }
+
+        window.saveQuizOnline = async function(celebritiesList) {
+            if (!db || !currentUser) {
+                await initOnlineStorage();
+            }
+            if (!db || !currentUser) {
+                throw new Error('Online-Verbindung nicht verfügbar.');
+            }
+            const quizzesCol = collection(db, 'artifacts', appId, 'public', 'data', 'quizzes');
+            const docRef = await addDoc(quizzesCol, {
+                celebrities: celebritiesList,
+                createdAt: Date.now()
+            });
+            return docRef.id;
+        };
+
+        window.loadQuizOnline = async function(quizId) {
+            if (!db || !currentUser) {
+                await initOnlineStorage();
+            }
+            if (!db || !currentUser) return null;
+            const quizDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'quizzes', quizId);
+            const snap = await getDoc(quizDocRef);
+            if (snap.exists()) {
+                return snap.data().celebrities || null;
+            }
+            return null;
+        };
+
+        window.initOnlineStoragePromise = initOnlineStorage();
+    </script>
+
+    <script>
+        /**
+         * Datenpool der berühmten Persönlichkeiten
+         * Stabile, direkt ladende Wikimedia Commons Porträtfotos + Fallback
+         */
+	const CELEBRITIES = [
+            {
+                name: "Selma",
+                image: "https://raw.githubusercontent.com/kukusch-sketch/Adventskalender/96dc1fbac0b71f420b174923aeb03b7784cc0a66/IMG-20190611-WA0006.jpg",
+                distractors: ["Yasmin", "Christoph", "Lale"]
+            },
+            {
+                name: "Yasmin",
+                image: "https://raw.githubusercontent.com/kukusch-sketch/Adventskalender/96dc1fbac0b71f420b174923aeb03b7784cc0a66/IMG-20200828-WA0109.jpg",
+                distractors: ["Selma", "Christoph", "Lale"]
+            },
+            {
+                name: "Christoph",
+                image: "https://raw.githubusercontent.com/kukusch-sketch/Adventskalender/96dc1fbac0b71f420b174923aeb03b7784cc0a66/IMG-20220110-WA0002.jpg",
+                distractors: ["Selma", "Yasmin", "Lale"]
+            },
+            {
+                name: "Lale",
+                image: "https://raw.githubusercontent.com/kukusch-sketch/Adventskalender/96dc1fbac0b71f420b174923aeb03b7784cc0a66/IMG_0924.JPG",
+                distractors: ["Selma", "Christoph", "Yasmin"]
+            },
+            {
+                name: "Kara",
+                image: "https://raw.githubusercontent.com/kukusch-sketch/Adventskalender/96dc1fbac0b71f420b174923aeb03b7784cc0a66/Screenshot%202026-12-01%20163753.jpg",
+                distractors: ["Selma", "Christoph", "Lale"]
+            }
+        ];
+
+        // Spielkonstanten
+        const MAX_ROUNDS = 5;
+        const TOTAL_TILES = 16;
+        const REVEAL_INTERVAL_MS = 3000; // Alle 3 Sekunden eine Kachel
+        const BASE_POINTS = 100;
+        const BONUS_PER_HIDDEN_TILE = 50;
+        const PENALTY_POINTS = 100;
+
+        // Spielzustand
+        let customCelebrities = [];
+        let useCustomMode = false;
+        let fillWithDefaults = true;
+        let pendingUploads = [];
+        let totalRounds = MAX_ROUNDS;
+        let gameRounds = [];
+        let currentRoundIndex = 0;
+        let score = 0;
+        let revealedCount = 0;
+        let hiddenTileIndices = [];
+        let revealTimer = null;
+        let progressInterval = null;
+        let timeRemainingMs = REVEAL_INTERVAL_MS;
+        let isRoundActive = false;
+        let roundHistory = [];
+
+        // DOM-Elemente
+        const statusBar = document.getElementById('status-bar');
+        const gameCard = document.getElementById('game-card');
+        const resultScreen = document.getElementById('result-screen');
+        const roundDisplay = document.getElementById('round-display');
+        const scoreDisplay = document.getElementById('score-display');
+        const tilesDisplay = document.getElementById('tiles-display');
+        const timerContainer = document.getElementById('timer-container');
+        const countdownSeconds = document.getElementById('countdown-seconds');
+        const countdownBar = document.getElementById('countdown-bar');
+        const potentialPointsEl = document.getElementById('potential-points');
+        const celebrityImage = document.getElementById('celebrity-image');
+        const tileGrid = document.getElementById('tile-grid');
+        const stopSection = document.getElementById('stop-section');
+        const stopBtn = document.getElementById('stop-btn');
+        const optionsSection = document.getElementById('options-section');
+        const optionsGrid = document.getElementById('options-grid');
+        const feedbackSection = document.getElementById('feedback-section');
+        const feedbackBanner = document.getElementById('feedback-banner');
+        const nextBtn = document.getElementById('next-btn');
+        const restartBtn = document.getElementById('restart-btn');
+
+        // Modal-Elemente für eigene Bilder
+        const customModal = document.getElementById('custom-modal');
+        const openCustomModalBtn = document.getElementById('open-custom-modal-btn');
+        const closeCustomModalBtn = document.getElementById('close-custom-modal-btn');
+        const customCountBadge = document.getElementById('custom-count-badge');
+        const customListCount = document.getElementById('custom-list-count');
+        const headerSubtitle = document.getElementById('header-subtitle');
+        const dropZone = document.getElementById('drop-zone');
+        const customFileInput = document.getElementById('custom-file-input');
+        const pendingUploadsList = document.getElementById('pending-uploads-list');
+        const customErrorMsg = document.getElementById('custom-error-msg');
+        const addCustomBtn = document.getElementById('add-custom-btn');
+        const customImagesList = document.getElementById('custom-images-list');
+        const fillWithDefaultsCb = document.getElementById('fill-with-defaults-cb');
+        const playCustomBtn = document.getElementById('play-custom-btn');
+        const playDefaultBtn = document.getElementById('play-default-btn');
+        const shareQuizBtn = document.getElementById('share-quiz-btn');
+        const shareResultBox = document.getElementById('share-result-box');
+        const shareLinkInput = document.getElementById('share-link-input');
+        const shareCopiedBadge = document.getElementById('share-copied-badge');
+        const shareCodeHint = document.getElementById('share-code-hint');
+        const shareCodeText = document.getElementById('share-code-text');
+        const loadCodeInput = document.getElementById('load-code-input');
+        const loadCodeBtn = document.getElementById('load-code-btn');
+
+        /**
+         * Lädt gespeicherte eigene Bilder aus einem geteilten Link (falls vorhanden)
+         */
+        async function loadSharedQuizIfPresent() {
+            const params = new URLSearchParams(window.location.search);
+            const quizId = params.get('quiz');
+            if (!quizId) {
+                renderCustomList();
+                initGame();
+                return;
+            }
+            await loadQuizById(quizId, false);
+        }
+
+        /**
+         * Lädt ein Quiz anhand seiner ID aus dem Online-Speicher
+         */
+        async function loadQuizById(quizId, closeModalOnSuccess = true) {
+            try {
+                if (window.initOnlineStoragePromise) {
+                    await window.initOnlineStoragePromise;
+                }
+                if (window.loadQuizOnline) {
+                    const loaded = await window.loadQuizOnline(quizId.trim());
+                    if (Array.isArray(loaded) && loaded.length > 0) {
+                        customCelebrities = loaded;
+                        useCustomMode = true;
+                        renderCustomList();
+                        if (closeModalOnSuccess) {
+                            customModal.classList.add('hidden');
+                        }
+                        initGame();
+                        return true;
+                    }
+                }
+            } catch (e) {
+                console.warn('Geteiltes Quiz konnte nicht geladen werden:', e);
+            }
+            if (closeModalOnSuccess) {
+                showCustomError('Quiz-Code nicht gefunden oder ungültig.');
+            } else {
+                renderCustomList();
+                initGame();
+            }
+            return false;
+        }
+
+        function showCustomError(msg) {
+            customErrorMsg.textContent = msg;
+            customErrorMsg.classList.remove('hidden');
+        }
+
+        function clearCustomError() {
+            customErrorMsg.textContent = '';
+            customErrorMsg.classList.add('hidden');
+        }
+
+        /**
+         * Komprimiert ein Bild clientseitig über ein unsichtbares Canvas (max. 500x500px, JPEG 0.65)
+         */
+        function compressImage(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onerror = () => reject(new Error('Datei konnte nicht gelesen werden.'));
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onerror = () => reject(new Error('Bild konnte nicht geladen werden.'));
+                    img.onload = () => {
+                        const MAX_SIZE = 500;
+                        let width = img.width;
+                        let height = img.height;
+
+                        if (width > height && width > MAX_SIZE) {
+                            height = Math.round((height * MAX_SIZE) / width);
+                            width = MAX_SIZE;
+                        } else if (height > MAX_SIZE) {
+                            width = Math.round((width * MAX_SIZE) / height);
+                            height = MAX_SIZE;
+                        }
+
+                        const canvas = document.createElement('canvas');
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
+
+                        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.65);
+                        resolve(compressedDataUrl);
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        /**
+         * Verarbeitet eine oder mehrere ausgewählte/gedroppte Bilddateien
+         */
+        async function handleImageFiles(fileList) {
+            clearCustomError();
+            const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+            if (files.length === 0) {
+                showCustomError('Bitte wähle gültige Bilddateien aus (JPG, PNG, WEBP).');
+                return;
+            }
+
+            for (const file of files) {
+                try {
+                    const dataUrl = await compressImage(file);
+                    pendingUploads.push({
+                        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                        dataUrl,
+                        filename: file.name
+                    });
+                } catch (err) {
+                    showCustomError(`Fehler bei "${file.name}": ${err.message}`);
+                }
+            }
+
+            customFileInput.value = '';
+            renderPendingUploads();
+        }
+
+        /**
+         * Rendert für jedes ausgewählte Bild eine kompakte Eingabe-Karte
+         */
+        function renderPendingUploads() {
+            pendingUploadsList.innerHTML = '';
+            if (pendingUploads.length === 0) {
+                pendingUploadsList.classList.add('hidden');
+                addCustomBtn.classList.add('hidden');
+                return;
+            }
+
+            pendingUploadsList.classList.remove('hidden');
+            addCustomBtn.classList.remove('hidden');
+
+            pendingUploads.forEach((item, index) => {
+                const card = document.createElement('div');
+                card.className = 'p-3 rounded-xl bg-slate-900/90 border border-slate-700/80 space-y-2';
+                card.dataset.uploadId = item.id;
+                card.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <img src="${item.dataUrl}" alt="Vorschau" class="w-12 h-12 rounded-lg object-cover border border-slate-700 shrink-0">
+                        <div class="flex-1 min-w-0">
+                            <input type="text" class="pending-name w-full px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-cyan-400 focus:outline-none text-xs sm:text-sm text-white placeholder-slate-500" placeholder="Name der gesuchten Person * (Pflichtfeld)">
+                        </div>
+                        <button type="button" data-remove-pending="${index}" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/70 text-slate-400 hover:text-rose-300 text-xs transition-colors cursor-pointer shrink-0" title="Entfernen">✕</button>
+                    </div>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <input type="text" class="pending-dist-1 w-full px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 focus:border-cyan-400 focus:outline-none text-[11px] text-white placeholder-slate-500" placeholder="Falsche Opt. 1">
+                        <input type="text" class="pending-dist-2 w-full px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 focus:border-cyan-400 focus:outline-none text-[11px] text-white placeholder-slate-500" placeholder="Falsche Opt. 2">
+                        <input type="text" class="pending-dist-3 w-full px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 focus:border-cyan-400 focus:outline-none text-[11px] text-white placeholder-slate-500" placeholder="Falsche Opt. 3">
+                    </div>
+                `;
+                card.querySelector('[data-remove-pending]').addEventListener('click', () => {
+                    pendingUploads.splice(index, 1);
+                    renderPendingUploads();
+                });
+                pendingUploadsList.appendChild(card);
+            });
+        }
+
+        /**
+         * Speichert alle ausgefüllten Bilder aus der Vorschau-Liste
+         */
+        function addCustomCelebrity() {
+            clearCustomError();
+            const cards = pendingUploadsList.querySelectorAll('[data-upload-id]');
+            const newEntries = [];
+
+            for (let i = 0; i < cards.length; i++) {
+                const card = cards[i];
+                const name = card.querySelector('.pending-name').value.trim();
+                if (!name) {
+                    showCustomError(`Bitte gib für Bild #${i + 1} den Namen der gesuchten Person ein.`);
+                    card.querySelector('.pending-name').focus();
+                    return;
+                }
+                const d1 = card.querySelector('.pending-dist-1').value.trim();
+                const d2 = card.querySelector('.pending-dist-2').value.trim();
+                const d3 = card.querySelector('.pending-dist-3').value.trim();
+                newEntries.push({
+                    name,
+                    image: pendingUploads[i].dataUrl,
+                    distractors: [d1, d2, d3].filter(Boolean)
+                });
+            }
+
+            customCelebrities.push(...newEntries);
+            pendingUploads = [];
+            renderPendingUploads();
+            renderCustomList();
+            shareResultBox.classList.add('hidden');
+        }
+
+        /**
+         * Rendert die Liste der gespeicherten eigenen Bilder im Modal
+         */
+        function renderCustomList() {
+            if (customCountBadge) {
+                customCountBadge.textContent = customCelebrities.length;
+            }
+            customListCount.textContent = customCelebrities.length;
+            playCustomBtn.disabled = customCelebrities.length === 0;
+            shareQuizBtn.disabled = customCelebrities.length === 0;
+
+            customImagesList.innerHTML = '';
+            if (customCelebrities.length === 0) {
+                customImagesList.innerHTML = '<p class="text-xs text-slate-500 text-center py-3">Noch keine eigenen Bilder hinterlegt.</p>';
+                return;
+            }
+
+            customCelebrities.forEach((item, index) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-3 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800';
+                row.innerHTML = `
+                    <div class="flex items-center gap-3 min-w-0">
+                        <img src="${item.image}" alt="${item.name}" class="w-10 h-10 rounded-lg object-cover border border-slate-700 shrink-0">
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold text-white truncate">${item.name}</p>
+                            <p class="text-[11px] text-slate-400 truncate">${item.distractors && item.distractors.length ? 'Optionen: ' + item.distractors.join(', ') : 'Falsche Optionen werden automatisch ergänzt'}</p>
+                        </div>
+                    </div>
+                    <button type="button" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-900/70 text-slate-400 hover:text-rose-300 text-xs transition-colors cursor-pointer shrink-0" title="Löschen">🗑️</button>
+                `;
+                row.querySelector('button').addEventListener('click', () => {
+                    customCelebrities.splice(index, 1);
+                    renderCustomList();
+                    shareResultBox.classList.add('hidden');
+                });
+                customImagesList.appendChild(row);
+            });
+        }
+
+        /**
+         * Hilfsfunktion: Array mischen (Fisher-Yates)
+         */
+        function shuffleArray(array) {
+            const arr = [...array];
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [arr[i], arr[j]] = [arr[j], arr[i]];
+            }
+            return arr;
+        }
+
+        /**
+         * Initialisiert ein neues Spiel mit 5 zufälligen Persönlichkeiten (oder eigenen Bildern)
+         */
+        function initGame() {
+            if (useCustomMode && customCelebrities.length > 0) {
+                let pool = shuffleArray(customCelebrities);
+                if (pool.length < MAX_ROUNDS && fillWithDefaults) {
+                    const needed = MAX_ROUNDS - pool.length;
+                    const defaults = shuffleArray(CELEBRITIES).slice(0, needed);
+                    pool = shuffleArray([...pool, ...defaults]);
+                } else if (pool.length > MAX_ROUNDS) {
+                    pool = pool.slice(0, MAX_ROUNDS);
+                }
+                gameRounds = pool;
+            } else {
+                useCustomMode = false;
+                gameRounds = shuffleArray(CELEBRITIES).slice(0, MAX_ROUNDS);
+            }
+
+            totalRounds = gameRounds.length;
+            headerSubtitle.textContent = useCustomMode
+                ? `Eigenes Bilderrätsel in ${totalRounds} ${totalRounds === 1 ? 'Runde' : 'Runden'}`
+                : `Bitte auf die Kacheln klicken`;
+
+            currentRoundIndex = 0;
+            score = 0;
+            roundHistory = [];
+
+            // UI zurücksetzen
+            statusBar.classList.remove('hidden');
+            gameCard.classList.remove('hidden');
+            resultScreen.classList.add('hidden');
+            updateScoreUI();
+
+            startRound();
+        }
+
+        /**
+         * Startet die aktuelle Runde
+         */
+        function startRound() {
+            const currentCeleb = gameRounds[currentRoundIndex];
+            isRoundActive = true;
+            revealedCount = 0;
+            hiddenTileIndices = shuffleArray([...Array(TOTAL_TILES).keys()]);
+
+            // Statusleiste aktualisieren
+            roundDisplay.innerHTML = `${currentRoundIndex + 1} <span class="text-slate-500 text-sm sm:text-base">/ ${totalRounds}</span>`;
+            updateTilesUI();
+
+            // Bild setzen mit Fallback
+            celebrityImage.onerror = function() {
+                this.onerror = null;
+                this.src = `https://placehold.co/600x600/1e293b/fbbf24?text=${encodeURIComponent(currentCeleb.name)}`;
+            };
+            celebrityImage.src = currentCeleb.image;
+
+            // 4x4 Kacheln erstellen
+            tileGrid.innerHTML = '';
+            for (let i = 0; i < TOTAL_TILES; i++) {
+                const tile = document.createElement('div');
+                tile.className = 'tile w-full h-full bg-gradient-to-br from-slate-800 to-indigo-950 border border-slate-700/60 flex items-center justify-center text-slate-600/40 font-display font-bold text-lg select-none';
+                tile.dataset.index = i;
+                tile.textContent = '?';
+                tileGrid.appendChild(tile);
+            }
+
+            // UI-Sektionen zurücksetzen
+            timerContainer.classList.remove('hidden');
+            stopSection.classList.remove('hidden');
+            optionsSection.classList.add('hidden');
+            feedbackSection.classList.add('hidden');
+
+            // Timer starten
+            startRevealTimers();
+        }
+
+        /**
+         * Startet den 3-Sekunden-Countdown und die automatische Aufdeckung
+         */
+        function startRevealTimers() {
+            clearTimers();
+            timeRemainingMs = REVEAL_INTERVAL_MS;
+            updateCountdownUI();
+
+            // Alle 50ms den Fortschrittsbalken aktualisieren
+            progressInterval = setInterval(() => {
+                if (!isRoundActive) return;
+                timeRemainingMs -= 50;
+                if (timeRemainingMs <= 0) {
+                    revealNextTile();
+                    timeRemainingMs = REVEAL_INTERVAL_MS;
+                }
+                updateCountdownUI();
+            }, 50);
+        }
+
+        /**
+         * Stoppt alle laufenden Timer
+         */
+        function clearTimers() {
+            if (progressInterval) {
+                clearInterval(progressInterval);
+                progressInterval = null;
+            }
+            if (revealTimer) {
+                clearTimeout(revealTimer);
+                revealTimer = null;
+            }
+        }
+
+        /**
+         * Deckt eine zufällige, noch verdeckte Kachel auf
+         */
+        function revealNextTile() {
+            if (hiddenTileIndices.length === 0) return;
+
+            const tileIndex = hiddenTileIndices.pop();
+            const tileEl = tileGrid.querySelector(`[data-index="${tileIndex}"]`);
+            if (tileEl) {
+                tileEl.classList.add('revealed');
+            }
+
+            revealedCount++;
+            updateTilesUI();
+
+            // Wenn alle 16 Kacheln aufgedeckt sind, automatisch stoppen
+            if (revealedCount >= TOTAL_TILES) {
+                handleStop(true);
+            }
+        }
+
+        /**
+         * Deckt alle verbleibenden Kacheln sofort auf (nach Antwort)
+         */
+        function revealAllTiles() {
+            const tiles = tileGrid.querySelectorAll('.tile');
+            tiles.forEach(tile => tile.classList.add('revealed'));
+        }
+
+        /**
+         * Aktualisiert die Countdown-Anzeige und den möglichen Gewinn
+         */
+        function updateCountdownUI() {
+            const seconds = Math.max(0, timeRemainingMs / 1000).toFixed(1);
+            countdownSeconds.textContent = `${seconds}s`;
+            const percent = Math.max(0, (timeRemainingMs / REVEAL_INTERVAL_MS) * 100);
+            countdownBar.style.width = `${percent}%`;
+
+            const hiddenCount = TOTAL_TILES - revealedCount;
+            const possiblePoints = BASE_POINTS + (hiddenCount * BONUS_PER_HIDDEN_TILE);
+            potentialPointsEl.textContent = `Möglicher Gewinn: +${possiblePoints} Pkt.`;
+        }
+
+        /**
+         * Aktualisiert die Kachel-Anzeige in der Statusleiste
+         */
+        function updateTilesUI() {
+            tilesDisplay.innerHTML = `${revealedCount} <span class="text-slate-500 text-sm sm:text-base">/ ${TOTAL_TILES}</span>`;
+        }
+
+        /**
+         * Aktualisiert die Punktzahl in der Statusleiste
+         */
+        function updateScoreUI() {
+            scoreDisplay.textContent = score;
+            if (score < 0) {
+                scoreDisplay.classList.remove('text-amber-400');
+                scoreDisplay.classList.add('text-rose-400');
+            } else {
+                scoreDisplay.classList.remove('text-rose-400');
+                scoreDisplay.classList.add('text-amber-400');
+            }
+        }
+
+        /**
+         * Wird ausgelöst, wenn der Spieler "Ich weiß es! (Stopp)" drückt oder alle 16 Kacheln aufgedeckt wurden
+         */
+        function handleStop(autoStopped = false) {
+            if (!isRoundActive) return;
+            isRoundActive = false;
+            clearTimers();
+
+            stopSection.classList.add('hidden');
+            if (autoStopped) {
+                countdownSeconds.textContent = "0.0s";
+                countdownBar.style.width = "0%";
+            }
+
+            renderOptions();
+            optionsSection.classList.remove('hidden');
+        }
+
+        /**
+         * Erstellt die 4 Multiple-Choice-Buttons
+         */
+        function renderOptions() {
+            const currentCeleb = gameRounds[currentRoundIndex];
+            let distractors = [...(currentCeleb.distractors || [])];
+
+            // Falls weniger als 3 falsche Antworten angegeben wurden, automatisch aus dem Pool ergänzen
+            if (distractors.length < 3) {
+                const allNames = [...customCelebrities, ...CELEBRITIES]
+                    .map(c => c.name)
+                    .filter(n => n !== currentCeleb.name && !distractors.includes(n));
+                const extra = shuffleArray([...new Set(allNames)]).slice(0, 3 - distractors.length);
+                distractors = [...distractors, ...extra];
+            }
+
+            const options = shuffleArray([currentCeleb.name, ...distractors.slice(0, 3)]);
+
+            optionsGrid.innerHTML = '';
+            options.forEach(name => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn w-full py-3.5 px-4 rounded-xl bg-slate-800/90 hover:bg-indigo-900/80 border border-slate-700 hover:border-cyan-400/60 text-white font-semibold text-sm sm:text-base transition-all cursor-pointer active:scale-[0.98] shadow-md';
+                btn.textContent = name;
+                btn.addEventListener('click', () => handleAnswer(name, btn));
+                optionsGrid.appendChild(btn);
+            });
+        }
+
+        /**
+         * Wertet die gewählte Antwort aus
+         */
+        function handleAnswer(selectedName, clickedBtn) {
+            const currentCeleb = gameRounds[currentRoundIndex];
+            const isCorrect = selectedName === currentCeleb.name;
+            const hiddenCount = TOTAL_TILES - revealedCount;
+
+            // Alle Buttons deaktivieren und farblich markieren
+            const allBtns = optionsGrid.querySelectorAll('button');
+            allBtns.forEach(btn => {
+                btn.disabled = true;
+                btn.classList.remove('hover:bg-indigo-900/80', 'hover:border-cyan-400/60', 'cursor-pointer');
+                if (btn.textContent === currentCeleb.name) {
+                    btn.classList.remove('bg-slate-800/90', 'border-slate-700');
+                    btn.classList.add('bg-emerald-600/30', 'border-emerald-400', 'text-emerald-200');
+                } else if (btn === clickedBtn && !isCorrect) {
+                    btn.classList.remove('bg-slate-800/90', 'border-slate-700');
+                    btn.classList.add('bg-rose-600/30', 'border-rose-400', 'text-rose-200');
+                } else {
+                    btn.classList.add('opacity-50');
+                }
+            });
+
+            // Restliches Bild aufdecken
+            revealAllTiles();
+
+            let pointsDelta = 0;
+            if (isCorrect) {
+                pointsDelta = BASE_POINTS + (hiddenCount * BONUS_PER_HIDDEN_TILE);
+                score += pointsDelta;
+                feedbackBanner.className = 'p-3.5 rounded-2xl border bg-emerald-950/60 border-emerald-500/50 text-emerald-200 font-medium text-sm sm:text-base';
+                feedbackBanner.innerHTML = `🎉 <strong>Richtig!</strong> Das ist ${currentCeleb.name}. <span class="text-emerald-400 font-bold">+${pointsDelta} Punkte</span> (${hiddenCount} Kacheln verdeckt)`;
+            } else {
+                pointsDelta = -PENALTY_POINTS;
+                score += pointsDelta;
+                feedbackBanner.className = 'p-3.5 rounded-2xl border bg-rose-950/60 border-rose-500/50 text-rose-200 font-medium text-sm sm:text-base';
+                feedbackBanner.innerHTML = `❌ <strong>Leider falsch!</strong> Gesucht war <strong>${currentCeleb.name}</strong>. <span class="text-rose-400 font-bold">${pointsDelta} Punkte</span>`;
+            }
+
+            roundHistory.push({
+                name: currentCeleb.name,
+                isCorrect,
+                pointsDelta,
+                revealedCount
+            });
+
+            updateScoreUI();
+
+            // Weiter-Button Text anpassen
+            if (currentRoundIndex + 1 >= totalRounds) {
+                nextBtn.textContent = 'Ergebnis anzeigen 🏆';
+            } else {
+                nextBtn.textContent = 'Nächstes Bild →';
+            }
+
+            feedbackSection.classList.remove('hidden');
+        }
+
+        /**
+         * Geht zur nächsten Runde oder zeigt den Abschlussbildschirm
+         */
+        function handleNext() {
+            currentRoundIndex++;
+            if (currentRoundIndex >= totalRounds) {
+                showResultScreen();
+            } else {
+                startRound();
+            }
+        }
+
+        /**
+         * Zeigt den Abschlussbildschirm mit Bewertung und Zusammenfassung
+         */
+        function showResultScreen() {
+            clearTimers();
+            gameCard.classList.add('hidden');
+            statusBar.classList.add('hidden');
+            resultScreen.classList.remove('hidden');
+
+            const correctCount = roundHistory.filter(r => r.isCorrect).length;
+            document.getElementById('final-score').textContent = `${score} Pkt.`;
+            document.getElementById('correct-count-text').textContent = `${correctCount} von ${totalRounds} richtig erraten`;
+
+            // Bewertung bestimmen
+            const rankTitle = document.getElementById('rank-title');
+            const rankDesc = document.getElementById('rank-desc');
+
+            if (score >= 3000) {
+                rankTitle.textContent = '🦅 Adlerauge!';
+                rankDesc.textContent = 'Unglaublich! Du erkennst Promis schon an den kleinsten Details.';
+            } else if (score >= 1800) {
+                rankTitle.textContent = '🕵️ Meisterdetektiv!';
+                rankDesc.textContent = 'Sehr starkes Ergebnis! Dein Blick für Gesichter ist messerscharf.';
+            } else if (score >= 800) {
+                rankTitle.textContent = '🔍 Spürnase!';
+                rankDesc.textContent = 'Gut gemacht! Mit etwas Übung knackst du bald die 3000er-Marke.';
+            } else {
+                rankTitle.textContent = '🎭 Rätselfreund';
+                rankDesc.textContent = 'Aller Anfang ist schwer – versuch es gleich noch einmal!';
+            }
+
+            // Runden-Übersicht rendern
+            const summaryEl = document.getElementById('round-summary');
+            summaryEl.innerHTML = '';
+            roundHistory.forEach((item, idx) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between p-2.5 rounded-xl bg-slate-950/60 border border-slate-800 text-xs sm:text-sm';
+                const icon = item.isCorrect ? '✅' : '❌';
+                const ptsColor = item.pointsDelta >= 0 ? 'text-emerald-400' : 'text-rose-400';
+                const ptsSign = item.pointsDelta >= 0 ? '+' : '';
+                row.innerHTML = `
+                    <span class="text-slate-300 font-medium">${idx + 1}. ${icon} ${item.name}</span>
+                    <span class="${ptsColor} font-bold">${ptsSign}${item.pointsDelta} Pkt.</span>
+                `;
+                summaryEl.appendChild(row);
+            });
+        }
+
+        // Event-Listener
+        stopBtn.addEventListener('click', () => handleStop(false));
+        nextBtn.addEventListener('click', handleNext);
+        restartBtn.addEventListener('click', initGame);
+
+        // Modal & Upload Event-Listener
+        if (openCustomModalBtn) {
+            openCustomModalBtn.addEventListener('click', () => {
+                clearCustomError();
+                customModal.classList.remove('hidden');
+            });
+        }
+        closeCustomModalBtn.addEventListener('click', () => customModal.classList.add('hidden'));
+        customModal.addEventListener('click', (e) => {
+            if (e.target === customModal) customModal.classList.add('hidden');
+        });
+
+        dropZone.addEventListener('click', () => customFileInput.click());
+        customFileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files.length > 0) {
+                handleImageFiles(e.target.files);
+            }
+        });
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.classList.add('border-cyan-400', 'bg-slate-800/60');
+        });
+        dropZone.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.classList.remove('border-cyan-400', 'bg-slate-800/60');
+        });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            dropZone.classList.remove('border-cyan-400', 'bg-slate-800/60');
+            if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                handleImageFiles(e.dataTransfer.files);
+            }
+        });
+
+        addCustomBtn.addEventListener('click', addCustomCelebrity);
+        fillWithDefaultsCb.addEventListener('change', (e) => {
+            fillWithDefaults = e.target.checked;
+        });
+
+        playCustomBtn.addEventListener('click', () => {
+            useCustomMode = true;
+            customModal.classList.add('hidden');
+            initGame();
+        });
+        playDefaultBtn.addEventListener('click', () => {
+            useCustomMode = false;
+            customModal.classList.add('hidden');
+            initGame();
+        });
+
+        shareQuizBtn.addEventListener('click', async () => {
+            if (customCelebrities.length === 0) return;
+            clearCustomError();
+            const originalText = shareQuizBtn.textContent;
+            shareQuizBtn.disabled = true;
+            shareQuizBtn.textContent = '⏳ Link wird erstellt...';
+
+            try {
+                const quizId = await window.saveQuizOnline(customCelebrities);
+                let shareValue = quizId;
+
+                if (window.location.protocol.startsWith('http')) {
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('quiz', quizId);
+                    shareValue = url.toString();
+                }
+
+                shareLinkInput.value = shareValue;
+                shareResultBox.classList.remove('hidden');
+                shareCodeText.textContent = quizId;
+                shareCodeHint.classList.remove('hidden');
+
+                shareLinkInput.select();
+                shareLinkInput.setSelectionRange(0, 99999);
+                document.execCommand('copy');
+                shareCopiedBadge.textContent = 'Kopiert! ✓';
+            } catch (err) {
+                showCustomError('Link konnte nicht erstellt werden: ' + err.message);
+            } finally {
+                shareQuizBtn.disabled = customCelebrities.length === 0;
+                shareQuizBtn.textContent = originalText;
+            }
+        });
+
+        loadCodeBtn.addEventListener('click', async () => {
+            const code = loadCodeInput.value.trim();
+            if (!code) {
+                showCustomError('Bitte gib einen Quiz-Code ein.');
+                return;
+            }
+            clearCustomError();
+            loadCodeBtn.disabled = true;
+            loadCodeBtn.textContent = '⏳ Lädt...';
+            await loadQuizById(code, true);
+            loadCodeBtn.disabled = false;
+            loadCodeBtn.textContent = '📥 Code laden';
+        });
+
+        // Spiel beim Laden starten
+        window.addEventListener('DOMContentLoaded', () => {
+            loadSharedQuizIfPresent();
+        });
+    </script>
+</body>
+</html>
